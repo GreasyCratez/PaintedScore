@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Painted Score · Studio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a151a;color:#f5efdf;font:16px/1.5 system-ui,sans-serif}
+main{width:min(1060px,96vw);margin:3vh auto;padding:2vw}
+h1{font-size:clamp(1.8rem,5vw,3.6rem);letter-spacing:-.045em;line-height:1;margin:.4em 0}small{color:#86e5c5;font-weight:bold;letter-spacing:.13em}
+p{color:#c2d4d7}section,header{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:16px 0}
+label,button,select{font:inherit;font-weight:600}button,select,.file{border:1px solid #486166;color:inherit;background:#213238;border-radius:9px;padding:10px 14px;cursor:pointer}
+button:hover,select:hover,.file:hover{border-color:#89fbd6}button:disabled,fieldset:disabled{opacity:.55;cursor:default}
+fieldset{display:flex;flex-wrap:wrap;border:0;padding:0;gap:12px;align-items:center}input{accent-color:#89fbd6;max-width:125px}
+.primary,button[aria-pressed=true]{background:#ffca7c;color:#102126;border-color:transparent}
+canvas{width:100%;display:block;touch-action:none;cursor:crosshair;background:#071318;border-radius:6px}
+#status{flex:1;min-width:200px;color:#a2dccb}#save{margin-left:auto}code{color:#ffda9b}hr{border:0;border-top:1px solid #30454c}
+</style>
+<main>
+<small>GREASY.WTF &nbsp; / &nbsp; STANDALONE MPC</small>
+<h1>Painted Score Studio</h1>
+<p>Drop a picture or a sound on the grid, or draw with a finger. Higher marks play higher pitches. Brighter ink plays louder. Your files stay on this device.</p>
+<header><label class="file" tabindex="0" id="choose">Open image<input type="file" accept="image/*" id="file" hidden></label>
+<label class="file" tabindex="0" id="listen">Open sound<input type="file" accept="audio/*" id="sound" hidden></label>
+<span id="status" role="status">Start with this drawing or clear the plate.</span></header>
+<fieldset id="adjust" disabled>
+<label>Fit <select id="fit"><option>Fill</option><option>Stretch</option><option>Contain</option></select></label>
+<label>Crop X <input type="range" id="horizontal" value="50"></label>
+<label>Crop Y <input type="range" id="vertical" value="50"></label>
+<label>Light <input type="range" id="light" min="-180" max="180" value="0"></label>
+<label>Contrast <input type="range" id="contrast" min="0" max="400" value="100"></label>
+<label><input type="checkbox" id="edge"> Outlines</label>
+</fieldset>
+<fieldset id="hear" disabled>
+<label>Lowest note <select id="lowest"><option value="36">C1</option><option value="48" selected>C2</option><option value="60">C3</option><option value="72">C4</option></select></label>
+<label>Detail <input type="range" id="detail" min="12" max="72" value="36"></label>
+<span>Uses the pitch mapping below. Play the MPC key that matches Lowest note.</span>
+</fieldset>
+<section id="pens"><button data-ink="0">Erase</button><button data-ink="1">Dim</button><button data-ink="2">Mid</button><button data-ink="3" aria-pressed="true">Bright</button>
+<button id="undo">Undo</button><button id="reverse">Mirror</button><button id="negative">Invert</button><button id="clear">Clear</button></section>
+<canvas id="grid" width="1280" height="480" aria-label="64 columns of time and 24 rows of pitches"></canvas>
+<section>
+<button id="play">▶ Audition</button>
+<select id="scale" aria-label="Pitch mapping"><option>Harmonic</option><option>Chromatic</option><option>Minor 5</option><option>24 EDO</option><option>72 EDO</option><option>Major</option><option>Dorian</option><option>Major 5</option><option>Whole</option><option>Fourths</option><option>Odd</option></select>
+<label>Slot <select id="slot"></select></label>
+<button id="save" class="primary">Save MPC image ↓</button></section>
+<hr><p>Copy the numbered PNG into <code>GreasyCratez - VST - Painted Score/Content/</code>. Keep its exact name, such as <code>1.png</code>. Reopen the instrument, choose the slot with <b>Photo</b> and tap <b>Load</b>.</p>
+<p>The audition is a four-second sine preview rooted at 130.81 Hz. It omits MPC envelopes, lanes, waveforms, stereo width and effects. A sound file becomes a drawing of its loudest pitches: it keeps the shape of the sound, not the recording itself. Adjusting the photo sliders rebuilds the plate from the source.</p>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), g=$('grid'), ctx=g.getContext('2d'), colors=['#10282d','#288e86','#63dab2','#fff1ad'];
+let a=new Uint8Array(1536), history=[], pen=3, picture=null, audio, playing, mark=-1;
+for(let j=1;j<=8;j++) $('slot').add(new Option(j,j));
+function remember(){history.push(a.slice());if(history.length>32)history.shift()}
+function draw(){
+ ctx.clearRect(0,0,1280,480);
+ for(let i=0;i<1536;i++){
+  ctx.fillStyle=colors[a[i]];ctx.fillRect(i%64*20,Math.floor(i/64)*20,18,18)
+ }
+ if(mark>=0){ctx.fillStyle='#ffffff60';ctx.fillRect(mark*20,0,18,480)}
+ $('undo').disabled=!history.length;
+}
+for(let x=0;x<64;x++){a[23*64+x]=3;a[64*Math.round(12+6*Math.cos(x*Math.PI/32))+x]=2;a[64*Math.round(8+5*Math.sin(x*Math.PI/16))+x]=1}
+draw();
+function result(){
+ let can=document.createElement('canvas');can.width=64;can.height=24;
+ const c=can.getContext('2d');
+ for(let i=0;i<a.length;i++){c.fillStyle='rgb('+Array(3).fill(a[i]*85).join(',')+')';c.fillRect(i%64,i>>6,1,1)}
+ return can;
+}
+$('save').onclick=()=>{let link=document.createElement('a');link.download=$('slot').value+'.png';link.href=result().toDataURL();link.click()};
+function convert(){
+ if(!picture)return;
+ let c=document.createElement('canvas');c.width=512;c.height=192;
+ let z=c.getContext('2d');z.scale(8,8);z.fillStyle='#000';z.fillRect(0,0,64,24);z.imageSmoothingEnabled=false;
+ let w=picture.naturalWidth,h=picture.naturalHeight,mode=$('fit').value;
+ let factor=mode==='Fill'?Math.max(64/w,24/h):Math.min(64/w,24/h);
+ w=mode==='Stretch'?64:w*factor;h=mode==='Stretch'?24:h*factor;
+ z.drawImage(picture,(64-w)*$('horizontal').value/100,(24-h)*$('vertical').value/100,w,h);
+ let d=z.getImageData(0,0,512,192).data, lum=new Float32Array(1536);
+ for(let y=0;y<192;y++)for(let x=0;x<512;x++){
+  const i=4*(y*512+x);
+  lum[(y>>3)*64+(x>>3)]+=(.299*d[i]+.587*d[i+1]+.114*d[i+2])/64;
+ }
+ for(let i=0;i<1536;i++){
+  let v=lum[i];
+  if($('edge').checked) v=3*Math.hypot(i%64?v-lum[i-1]:0,i>=64?v-lum[i-64]:0);
+  a[i]=Math.min(3,Math.max(0,Math.round(((v-128)*$('contrast').value/100+128+Number($('light').value))/85)))
+ }
+ draw()
+}
+async function load(file){
+ if(!file)return;
+ let url=URL.createObjectURL(file), img=new Image();
+ try{img.src=url;await img.decode();remember();picture=img;heard=null;$('hear').disabled=true;$('adjust').disabled=false;$('status').textContent=file.name+' · '+img.naturalWidth+' × '+img.naturalHeight;convert()}
+ catch{$('status').textContent='This browser could not read that image. Try a JPEG or PNG.'}
+ finally{URL.revokeObjectURL(url)}
+}
+$('choose').onkeydown=e=>{if(e.key==='Enter')$('file').click()};
+$('file').onchange=e=>load(e.target.files[0]);
+g.ondragover=e=>e.preventDefault();g.ondrop=e=>{e.preventDefault();{const f=e.dataTransfer.files[0];f&&f.type.startsWith('audio/')?hear(f):load(f)}};
+$('adjust').oninput=convert;$('adjust').onpointerdown=remember;
+$('undo').onclick=()=>{if(history.length)a=history.pop();draw()};
+$('clear').onclick=()=>{remember();a.fill(0);draw()};
+$('reverse').onclick=()=>{remember();a=a.map((_,i)=>a[i^63]);draw()};
+$('negative').onclick=()=>{remember();a=a.map(v=>3-v);draw()};
+for(let b of document.querySelectorAll('[data-ink]')) b.onclick=()=>{
+ pen=+b.dataset.ink; for(let el of document.querySelectorAll('[data-ink]'))el.setAttribute('aria-pressed',el===b)
+};
+let last=null;
+function line(e){
+ const r=g.getBoundingClientRect(),x=Math.min(63,Math.max(0,Math.floor((e.clientX-r.left)*64/r.width))),y=Math.min(23,Math.max(0,Math.floor((e.clientY-r.top)*24/r.height)));
+ const [u,v]=last||[x,y],n=Math.max(1,Math.abs(x-u),Math.abs(y-v));
+ for(let j=0;j<=n;j++)a[64*Math.round(v+(y-v)*j/n)+Math.round(u+(x-u)*j/n)]=pen;
+ last=[x,y];draw();
+}
+g.onpointerdown=e=>{g.setPointerCapture(e.pointerId);last=null;remember();line(e)};
+g.onpointermove=e=>{if(g.hasPointerCapture(e.pointerId))line(e)};
+g.onlostpointercapture=()=>last=null;
+// The same row spacings as the instrument's Tuning, in the same order.
+function ratioOf(y){
+ const steps=(set)=>2**(Math.floor(y/set.length)+set[y%set.length]/12);
+ return [()=>y+1,()=>2**(y/12),()=>steps([0,3,5,7,10]),()=>2**(y/24),()=>2**(y/72),()=>steps([0,2,4,5,7,9,11]),
+  ()=>steps([0,2,3,5,7,9,10]),()=>steps([0,2,4,7,9]),()=>2**(y/6),()=>2**(y*5/12),()=>2*y+1][$('scale').selectedIndex]();
+}
+// Sound to drawing: how strong is each row's pitch at each of the 64 moments? One windowed Goertzel per cell.
+let heard=null;
+function analyse(){
+ if(!heard)return;
+ const x=heard,fs=24000,base=440*2**((+$('lowest').value-69)/12),level=new Float32Array(1536);
+ for(let y=0;y<24;y++){
+  const f=base*ratioOf(y);
+  if(f>fs*.45)continue;
+  const near=base*Math.min(y<23?ratioOf(y+1)-ratioOf(y):1e9,y?ratioOf(y)-ratioOf(y-1):1e9);
+  const n=Math.round(Math.min(12000,Math.max(512,x.length/64,2*fs/near,4*fs/f))),c=2*Math.cos(2*Math.PI*f/fs);
+  for(let t=0;t<64;t++){
+   const from=Math.round((t+.5)*x.length/64-n/2);let p=0,q=0;
+   for(let i=0;i<n;i++){const v=(x[from+i]||0)*(1-Math.cos(2*Math.PI*i/n)),z=v+c*p-q;q=p;p=z}
+   level[(23-y)*64+t]=Math.sqrt(Math.max(0,p*p+q*q-c*p*q))/n;
+  }
+ }
+ const top=Math.max(...level),d=+$('detail').value;
+ for(let i=0;i<1536;i++){const db=top>1e-7?20*Math.log10(level[i]/top+1e-9):-999;a[i]=db>-d/3?3:db>-2*d/3?2:db>-d?1:0}
+ draw();
+}
+async function hear(file){
+ if(!file)return;
+ try{
+  const buf=await new OfflineAudioContext(1,1,24000).decodeAudioData(await file.arrayBuffer());
+  const n=Math.min(buf.length,24000*60),x=new Float32Array(n);
+  for(let ch=0;ch<buf.numberOfChannels;ch++){const c=buf.getChannelData(ch);for(let i=0;i<n;i++)x[i]+=c[i]/buf.numberOfChannels}
+  remember();heard=x;picture=null;$('adjust').disabled=true;$('hear').disabled=false;
+  $('status').textContent=file.name+' · '+(n/24000).toFixed(1)+' s'+(buf.length>n?' (first minute)':'');analyse();
+ }catch{$('status').textContent='This browser could not read that sound. Try a WAV or MP3.'}
+}
+$('listen').onkeydown=e=>{if(e.key==='Enter')$('sound').click()};
+$('sound').onchange=e=>hear(e.target.files[0]);
+$('lowest').onchange=$('detail').onchange=analyse;
+$('scale').onchange=analyse;
+function audition(ac){
+ const buf=ac.createBuffer(1,ac.sampleRate*4,ac.sampleRate), samples=buf.getChannelData(0);
+ for(let y=0;y<24;y++){
+  let ratio=ratioOf(y);
+  let amp=0,k=2*Math.PI*130.81278*ratio/ac.sampleRate;
+  if(k>2.9)continue;
+  for(let i=0;i<samples.length;i++){
+   amp+=.005*(a[(23-y)*64+Math.floor(64*i/samples.length)]/3-amp);
+   samples[i]+=.11*amp*Math.sin(i*k+y*3.88)
+  }
+ }
+ for(let i=0;i<samples.length;i++)samples[i]=Math.tanh(samples[i])*Math.min(1,(samples.length-i)/600);
+ return buf
+}
+$('play').onclick=async()=>{
+ if(playing){playing.stop();return}
+ audio??=new AudioContext();await audio.resume();let src=audio.createBufferSource();
+ src.buffer=audition(audio);src.connect(audio.destination);playing=src;
+ src.onended=()=>{playing=null;mark=-1;draw();$('play').textContent='▶ Audition'};
+ let start=audio.currentTime;src.start();$('play').textContent='■ Stop';
+ function frame(){if(playing!==src)return;mark=Math.floor((audio.currentTime-start)*16);draw();requestAnimationFrame(frame)}frame()
+};
+</script></html>

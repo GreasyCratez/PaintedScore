@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "painted-score",
+  "kind": "instrument",
+  "style": "experimental",
+  "family": "Synth",
+  "tags": [
+    "additive",
+    "polyphonic",
+    "stereo"
+  ],
+  "clap": [
+    "instrument",
+    "synthesizer",
+    "stereo"
+  ],
+  "vst3": "Instrument|Synth"
+}

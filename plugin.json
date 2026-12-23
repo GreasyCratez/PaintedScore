@@ -1,0 +1,18 @@
+{
+  "name": "Painted Score",
+  "manufacturer": "GreasyCratez",
+  "version": "0.3.0",
+  "sdk-version": "1.2",
+  "format": "vst2",
+  "kind": "instrument",
+  "uid": "GeMa",
+  "numInputs": 0,
+  "numOutputs": 2,
+  "category": "Synth",
+  "file32": "VST/painted-score-arm32.so",
+  "file64": "VST/painted-score-arm64.so",
+  "description": "Paint a pitch-time score, import pictures and play four independent scans of a stereo additive synthesizer.",
+  "author": "GreasyCratez",
+  "url": "https://greasy.wtf/cratez",
+  "license": "MIT"
+}
