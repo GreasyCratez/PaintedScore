@@ -22,6 +22,8 @@ enum Index {
 constexpr int LaneN=32, LaneTop=48;                 // points in a lane, steps in a point
 enum { LaneLevel, LanePitch, LaneTone, LaneAir, LaneWave, Lanes };
 constexpr int ViewTile=LanePoint+Lanes*LaneN, ViewN=128, Count=ViewTile+ViewN;
+// 0.3.1: the picture browser, after everything saved by earlier versions
+constexpr int Pick=Count, PickName=Count+1, AllParams=Count+2;
 using Curves=std::array<std::array<uint8_t,LaneN>,Lanes>;
 inline Curves neutral() {
     Curves c{};

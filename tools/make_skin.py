@@ -239,11 +239,15 @@ def page(name):
                 button(n, ID[param], k, len(names))
         for n in sorted(unused, key=list(keyset).index):
             button(n, ID[n])
-        # where the pen is, and which photo is loaded next
+        # the chosen picture's name, printed in the header
+        defs["name"] = comp([], [entry("value", "Label", label((38, 34, 32), 22, "right"), rect(0, 0, 260, 32), "No", "Show", "Always")], "00000000")
+        kids.append(entry("picture name", "name", obj(("version", 1), ("handleName", "Data")), rect(828, 17, 260, 32), "No", "Show",
+                          "Always", remap=[("Data", handle(ID["Picture Name"]))]))
+        # where the pen is, and which picture of how many is chosen
         x0, y0, x1, y1 = G.READOUT
         w, h = x1 - x0, (y1 - y0) // 2
         defs["note"] = comp([], [entry("value", "Label", label(WARM, 24, "horizontallyCentred"), rect(0, 0, w, h), "No", "Show", "Always")], "00000000")
-        for n, y in (("Spot", y0), ("Photo", y0 + h)):
+        for n, y in (("Spot", y0), ("Picture", y0 + h)):
             kids.append(entry(n + " reading", "note", obj(("version", 1), ("handleName", "Data")), rect(x0, y, w, h), "No", "Show",
                               "Always", remap=[("Data", handle(ID[n]))]))
     if name == "LANES":

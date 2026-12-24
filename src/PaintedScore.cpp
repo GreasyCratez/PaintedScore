@@ -6,6 +6,7 @@
 #include "gc_preset_report.h"
 #include "Engine.h"
 #include "Presets.h"
+#include "Photos.h"
 
 using namespace ps;
 class PaintedScore : public mpc::Plugin {
@@ -13,17 +14,18 @@ class PaintedScore : public mpc::Plugin {
         mpc::PluginInfo i;
         i.name="Painted Score"; i.vendor="GreasyCratez";
         i.uniqueId=MPC_FOURCC('G','e','M','a'); // GeMa
-        i.isInstrument=true; i.numInputs=0; i.numOutputs=2; i.version = 3000;
+        i.isInstrument=true; i.numInputs=0; i.numOutputs=2; i.version = 3010;
         return i;
     }
     // Everything a finger can change, so one Undo covers the plate and the lanes.
     struct Sheet { Plate plate; Curves lanes=neutral(); };
     static constexpr int Depth=24, Keys=(Clear-Undo+1)+(NextPhoto-Redo+1)+(Smooth-Flat+1);
     Engine synth;
-    Plate photos[8], clip;
+    Photos photos;
+    Plate clip;
     Sheet now, base, past[Depth], future[Depth];
     int pastEnd=0, pastN=0, futureN=0, clipW=0, clipH=0;
-    bool available[8]{}, keys[Keys]{};
+    bool keys[Keys]{};
     std::atomic<bool> restart{true};
     std::atomic<float> rate{44100};
     std::atomic<unsigned> pen{0};
@@ -109,17 +111,17 @@ public:
             std::string n=std::to_string(i+1);
             local(intParam(("view_"+n).c_str(),("View "+n).c_str(),0,63,0));
         }
+        // 0.3.1: which picture of the list is chosen, and its name. Appended last so older projects keep their meaning.
+        local(intParam("pick","Picture",0,MaxPictures-1,0));
+        local(boolParam("pick_name","Picture Name",false));
         programs();
         // Use the SDK resolver without a static string surviving DLL teardown.
-        const auto folder=mpc::detail::computePluginFolder()+"/Content/";
-        for(int j=0;j<8;++j) for(auto suffix:{".png",".jpg",".jpeg",".bmp",".PNG",".JPG",".JPEG",".BMP"})
-            if(photos[j].read(folder+std::to_string(j+1)+suffix)) { available[j]=true; break; }
+        photos.start(mpc::detail::computePluginFolder());
     }
+    bool photoBusy() const { return photos.busy(); }
     bool formatValue(int i,float v,std::string& out) override {
-        if(i==Photo) {
-            int slot=std::clamp(int(v),1,8);
-            out=std::to_string(slot)+(available[slot-1]?" Ready":" Empty"); return true;
-        }
+        if(i==Pick) { out=photos.count(); return true; }
+        if(i==PickName) { out=photos.title(); return true; }
         if(i==ViewX || i==ViewY) {          // the first column or row in the window
             const int z=getInt(Zoom), most=i==ViewX?64-cols(z):24-rows(z);
             out=std::to_string(1+int(std::lround(v/(i==ViewX?48:16)*most))); return true;
@@ -154,6 +156,7 @@ public:
             for(Queue* q:{&tiles,&points,&view}) *q=Queue{};
             refresh=pastN=futureN=0; touchedX=-1; quiet=int(2*synth.fs);
             seenZoom=getInt(Zoom); seenX=getInt(ViewX); seenY=getInt(ViewY);
+            photos.round.fetch_add(1);             // a picture asked for before the reload must not land on it
             look();
         }
         if(c.numOutputs<2) return;
@@ -199,7 +202,7 @@ private:
     }
     void program(const char* name,const float* s,const float* x,const Plate& plate,const Curves& lanes) {
         std::vector<float> v;
-        for(int i=0;i<Count;++i)
+        for(int i=0;i<AllParams;++i)
             v.push_back(i<Ink?s[i]:i>=Tile && i<Wave?float(plate.bits[i-Tile])
                        :i>=Wave && i<=LaneBend?x[i-Wave]
                        :i>=LanePoint && i<ViewTile?float(lanes[(i-LanePoint)/LaneN][(i-LanePoint)%LaneN])
@@ -259,7 +262,7 @@ private:
     uint32_t dice() { rng^=rng<<13; rng^=rng>>17; rng^=rng<<5; return rng; }
     bool command(int p) {
         auto& a=now.plate;
-        if(p==NextPhoto) { tell(Photo,float(getInt(Photo)%8+1)); return false; }
+        if(p==NextPhoto || p==Import) { photos.ask(p==Import?PhotoLoad:PhotoNext,getInt(Pick)); return false; }
         if(p==Undo) {
             if(!pastN) return false;
             future[futureN++]=now; pastEnd=(pastEnd+Depth-1)%Depth; --pastN; now=past[pastEnd]; return true;
@@ -274,10 +277,8 @@ private:
             for(int x=0;x<clipW;++x) for(int y=0;y<clipH;++y) clip.put(x,y,a.at(x0+x,y0+y));
             return false;
         }
-        if(p==Import && !available[getInt(Photo)-1]) return false;
         if(p==Paste && !clipW) return false;
         remember();
-        if(p==Import) a=photos[getInt(Photo)-1];
         if(p==Clear) a=Plate{};
         if(p==Invert) for(auto& b:a.bits) b=uint8_t(~b);
         if(p==Mirror) { const Plate old=a; for(int x=0;x<64;++x) for(int j=0;j<6;++j) a.bits[x*6+j]=old.bits[(63-x)*6+j]; }
@@ -379,6 +380,15 @@ private:
             keys[k]=on;
             ink.idle=bar.idle=most;
             changed|=command(p);
+        }
+        if(photos.ready.load()) {              // the worker's answer: the name to show, and the picture if asked for
+            // Loading alone must not alter the saved state; a tap flips Picture Name so the screen reads it again.
+            const bool current=photos.answers==photos.round.load();
+            if(photos.asked && current) { tell(Pick,float(photos.pick)); set(PickName,getBool(PickName)?0.f:1.f); }
+            notifyHostParameterChanged(PickName);
+            notifyHostParameterChanged(Pick);
+            if(photos.loaded && current) { remember(); now.plate=photos.plate; ink.idle=bar.idle=most; changed=true; }
+            photos.ready.store(false);
         }
         const int bits=int(pen.exchange(0));
         if(arrived(ink,bits&3,n)) { draw(); changed=true; }

@@ -93,19 +93,19 @@ struct Plate {
         }
     }
 
-    // Only the constructor calls this. Reject oversized files before decompression.
+    // Picture worker only. Reject oversized files before decompression.
     bool read(const std::string& file) {
         FILE* f=std::fopen(file.c_str(),"rb");
         if(!f) return false;
         long bytes=std::fseek(f,0,SEEK_END)==0 ? std::ftell(f) : -1;
-        if(bytes<1 || bytes>12*1024*1024) { std::fclose(f); return false; }
+        if(bytes<1 || bytes>32*1024*1024) { std::fclose(f); return false; }
         std::rewind(f);
         std::vector<uint8_t> data(static_cast<size_t>(bytes));
         bool ok=std::fread(data.data(),1,data.size(),f)==data.size();
         std::fclose(f);
         int w,h,c;
         if(!ok || !stbi_info_from_memory(data.data(),int(bytes),&w,&h,&c)
-           || w<1 || h<1 || w>8192 || h>8192 || w*h>4194304) return false;
+           || w<1 || h<1 || w>8192 || h>8192 || w*h>25000000) return false;
         auto* px=stbi_load_from_memory(data.data(),int(bytes),&w,&h,&c,2);
         if(!px) return false;
         for(int y=0;y<H;++y) for(int x=0;x<W;++x) {

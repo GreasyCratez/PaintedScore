@@ -1,7 +1,7 @@
 {
   "qlinkGroups":"columns",
   "pages":[
-    {"name":"SCORE","first":0,"names":["Volume","Tuning","Scan","Beats","Start","Length","Brush","Photo"]},
+    {"name":"SCORE","first":0,"names":["Volume","Tuning","Scan","Beats","Start","Length","Brush","Picture"]},
     {"name":"SOUND","first":8,"names":["Attack","Release","Octave","Blur","Tone","Width","Echo","Contrast"]}
   ]
 }

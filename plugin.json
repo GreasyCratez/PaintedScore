@@ -1,7 +1,7 @@
 {
   "name": "Painted Score",
   "manufacturer": "GreasyCratez",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "sdk-version": "1.2",
   "format": "vst2",
   "kind": "instrument",

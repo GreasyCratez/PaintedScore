@@ -14,6 +14,11 @@ int main() {
     auto tick=[&](int n=128) { c.numFrames=n; p.process(c); };
     auto paint=[&](int x,int y) { p.set(PenX,(x+.5f)/64); p.set(PenY,(y+.5f)/24); tick(); };
     auto press=[&](int k) { p.set(k,p.getBool(k)?0:1); tick(); };
+    auto settle=[&]() {                        // the picture worker answers on its own time
+        for(int i=0;i<600;++i) { tick(); if(!p.photoBusy()) return; std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
+        CHECK(!"picture worker did not answer");
+    };
+    auto choose=[&](int n) { settle(); for(int i=0;i<12 && p.getInt(Pick)!=n;++i) { press(NextPhoto); settle(); } CHECK(p.getInt(Pick)==n); };
     auto plate=[&](){ Plate a; for(int i=0;i<Plate::N;++i) a.bits[i]=uint8_t(p.getInt(Tile+i)); return a; };
     p.prepare(48000,512); tick();
     CHECK(plate().bits==factory(0).bits);
@@ -44,14 +49,14 @@ int main() {
     press(Mirror); CHECK(plate().at(63,0)==3);
     press(Invert); CHECK(plate().at(63,0)==0 && plate().at(0,0)==3);
     for(int file=1;file<=3;++file) {
-        p.set(Photo,float(file)); press(Import);
+        choose(file-1); press(Import); settle();
         auto a=plate();
         CHECK(a.at(0,23)==3 && a.at(63,0)==2 && a.at(20,5)==1 && a.at(63,23)==0);
         press(Clear);
     }
-    p.set(Photo,1); press(Import); auto saved=plate();
+    choose(0); press(Import); settle(); auto saved=plate();
     auto chunk=p.internalSaveState();
-    for(int file=4;file<=8;++file) { p.set(Photo,float(file)); press(Import); CHECK(plate().bits==saved.bits); }
+    for(int file=4;file<=5;++file) { choose(file-1); press(Import); settle(); CHECK(plate().bits==saved.bits); }
     // A new instance with no original files must still sound from its saved plate.
 #ifdef _WIN32
     _putenv_s("MPC_PLUGIN_FOLDER","build/empty");
