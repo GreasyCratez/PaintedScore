@@ -125,7 +125,11 @@ private:
 #else
         const std::string own=up(up(folder_));                    // <drive>/VST2 Plugins/<plugin folder>
         add(leaf(own),own);
+#if defined(SCORE_DRIVE_ROOT)                                    // tools/check_linux.sh: a folder that stands in for /media
+        for(const std::string root:{SCORE_DRIVE_ROOT})
+#else
         for(const std::string root:{"/media","/mnt"})
+#endif
             if(DIR* d=opendir(root.c_str())) {
                 std::vector<std::string> names;
                 while(dirent* e=readdir(d)) { const std::string n=e->d_name; if(!n.empty() && n[0]!='.') names.push_back(n); }
