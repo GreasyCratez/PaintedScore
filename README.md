@@ -1,8 +1,8 @@
-# GreasyCratez Painted Score 0.3.1
+# GreasyCratez Painted Score 0.5.0
 
 ![Painted Score](docs/screenshots/painted-score.png)
 
-Standalone instrument • own skin • standard MIDI • version 0.3.1, 23 December 2026
+Standalone instrument • own skin • standard MIDI • version 0.5.0, 24 December 2026
 
 A four-voice optical synthesizer by GreasyCratez for standalone MPC. Hold a note and paint on the illuminated plate. Time runs left to right. Pitch rises from the bottom. Black is silent and brighter ink sounds louder.
 
@@ -23,9 +23,8 @@ Extract the release ZIP and copy the complete **GreasyCratez - VST - Painted Sco
 
 - Open **Content/Score Studio.html** in a computer browser. Drop a photo to crop it, adjust light or isolate outlines. Drop a **WAV or MP3** (up to the first minute) to turn its loudest pitches into a drawing: pick the pitch mapping and the lowest note, then set Detail. Draw over it and audition it, select a slot and save. Everything runs locally. The four-second audition is a mono guide.
 - A sound becomes 24 pitches at 64 moments. It keeps the shape of the sound, not the recording. Set Tuning on the MPC to the mapping you used.
-- **Adding a photo:** make a folder called **Painted Score Photos** at the top of any drive (the card, USB stick or internal drive) and copy pictures into it. PNG, JPG and BMP; up to 32 MB and 25 megapixels. iPhone HEIC files are not read: export them as JPG.
-- It also finds pictures in **Photos**, **Pictures**, **DCIM**, at the top of a drive and in the plugin's **Content** folder (where Score Studio saves its numbered PNGs).
-- On DRAW tap **Photo** to step through the pictures (the name shows at the top, the number beside the drawing), then **Load** to paint it onto the plate. **Undo** brings the old drawing back. No reload is needed after copying new files. You cannot take a picture on the MPC itself: it has no camera.
+- **Adding a photo:** copy it anywhere on any drive (card, USB stick or internal). No special folder is needed. PNG, JPG and BMP; up to 32 MB and 25 megapixels. iPhone HEIC files are not read: export them as JPG.
+- Open the **PHOTO** page. It starts with your drives. Tap a name ending in **>** to open that folder, and tap a picture to paint it onto the plate; **\*** marks the last one chosen. **Back** leaves the folder, **Drives** goes to the top, the arrows (or the **List** knob) move through the list, **Refresh** finds files you have just copied, **Undo** brings the old drawing back. **Score Studio** in the list holds pictures saved by Score Studio. A folder shows up to 2000 entries. You cannot take a picture on the MPC itself: it has no camera.
 - A picture is stretched to fit the plate, ignores the camera's rotation tag and treats transparency as black. A dense photo can sound like a chord cluster: use Outlines or lower Light in Studio, or use Harmonic tuning and turn down Tone.
 
 ## Pages
@@ -76,7 +75,7 @@ Tunings: Harmonic, Chromatic, Minor 5, 24 EDO, 72 EDO, Major, Dorian, Major 5, W
 
 The plate is 64 x 24 cells at four levels: zoom makes them easier to hit, it does not add more. Up to 96 partials in four voices, with waveforms limited to the harmonics that fit below the sample rate. A diagonal crossfades between rows; use the Pitch lane for a true glide. One plate, no colour layers, no live camera or microphone, no MPE.
 
-**Status:** 0.3.1 was tested on an MPC Key 61 (MPC OS 3.11.0.12); not tried on a 64-bit MPC. The engine, the
+**Status:** 0.5.0 was tested on an MPC Key 61 (MPC OS 3.11.0.12); not tried on a 64-bit MPC. The engine, the
 Studio tool and the standalone binaries were also checked on a PC (simulator at 32, 128 and 512 frames), and the
 programs were matched for loudness there (the short plucks sit 2 to 4 dB lower). CPU use on the MPC has not been
 measured: start with one instance.
@@ -85,6 +84,8 @@ For development run `python tools/build_all.py` from this project inside the SDK
 
 ## Changes
 
+- **0.5.0**: the PHOTO page opens any folder on any drive; no special folder name is needed.
+- **0.4.0**: a new **PHOTO** page with the picture names on screen: tap one to paint it. The **Photo** and **Load** keys are gone from DRAW. Older projects open as before; the new parameters are at the end of the list.
 - **0.3.1**: **Photo** and **Load** now browse the pictures on your drives (any file name, no eight-slot limit, no reload), with the name on screen. Phone-sized photos are accepted. Older projects open as before; the picture choice is two new parameters at the end of the list.
 - **0.3.0** (2026-12-22): first release.
 

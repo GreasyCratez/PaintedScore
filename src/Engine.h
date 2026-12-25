@@ -23,7 +23,12 @@ constexpr int LaneN=32, LaneTop=48;                 // points in a lane, steps i
 enum { LaneLevel, LanePitch, LaneTone, LaneAir, LaneWave, Lanes };
 constexpr int ViewTile=LanePoint+Lanes*LaneN, ViewN=128, Count=ViewTile+ViewN;
 // 0.3.1: the picture browser, after everything saved by earlier versions
-constexpr int Pick=Count, PickName=Count+1, AllParams=Count+2;
+constexpr int Pick=Count, PickName=Count+1;
+// 0.4.0: the PHOTO page: which screenful of names, eight names with a tap each, and the list keys
+constexpr int ListRows=8, Shelf=Count+2, RowKey=Shelf+1, RowName=RowKey+ListRows;
+constexpr int ShelfPrev=RowName+ListRows, ShelfNext=ShelfPrev+1, Refresh=ShelfNext+1;
+// 0.5.0: walking through the folders of every drive
+constexpr int FolderUp=Refresh+1, Drives=FolderUp+1, FolderName=Drives+1, AllParams=FolderName+1;
 using Curves=std::array<std::array<uint8_t,LaneN>,Lanes>;
 inline Curves neutral() {
     Curves c{};
@@ -62,14 +67,14 @@ struct Room {
 };
 
 struct Engine {
-    static constexpr int Rows=Plate::H, Step=32, Ring=65536, Tunings=11, Table=512, Mips=5;
+    static constexpr int ListRows=Plate::H, Step=32, Ring=65536, Tunings=11, Table=512, Mips=5;
     struct Partial {
         uint32_t phase=0, stride=0;
         float amp=0, target=0, pan=0;
         int mip=Mips-1;
     };
     struct Voice {
-        Partial p[Rows];
+        Partial p[ListRows];
         int note=-1, channel=0, cell=-1, jump=0;
         unsigned stamp=0;
         float vel=0, env=0, left=0, right=0, pitch=0, air=0, airTo=0;
@@ -77,10 +82,10 @@ struct Engine {
         bool released=false, pedal=false;
     };
     Voice voices[4]{};
-    float ratios[Tunings][Rows]{}, row[Rows]{}, pan[Rows]{};
+    float ratios[Tunings][ListRows]{}, row[ListRows]{}, pan[ListRows]{};
     float delay[2][Ring]{}, s[Ink]{}, x[LaneBend-Wave+1]{};
     float sine[Table+1]{}, wave[Mips][Table+1]{}, next[Mips][Table+1]{};
-    float hiss[8]{}, wobble[Rows]{};
+    float hiss[8]{}, wobble[ListRows]{};
     Room room;
     Curves lanes=neutral();
     int write=0, valid=0, gap=0, head=0, morph=0, shownWave=-1;
@@ -94,7 +99,7 @@ struct Engine {
         using namespace mpc::dsp;
         const int penta[]={0,3,5,7,10}, bright[]={0,2,4,7,9}, major[]={0,2,4,5,7,9,11}, dorian[]={0,2,3,5,7,9,10};
         for(int i=0;i<=Table;++i) sine[i]=std::sin(i*kTwoPi/Table);
-        for(int y=0;y<Rows;++y) {
+        for(int y=0;y<ListRows;++y) {
             ratios[0][y]=float(y+1);
             ratios[1][y]=semitonesToRatio(float(y));
             ratios[2][y]=semitonesToRatio(float(12*(y/5)+penta[y%5]));
@@ -156,7 +161,7 @@ struct Engine {
         if(s[Tuning]==lastTuning && x[Stretch-Wave]==lastStretch) return;
         lastTuning=s[Tuning]; lastStretch=x[Stretch-Wave];
         const float k=lastStretch*.01f;
-        for(int y=0;y<Rows;++y) {
+        for(int y=0;y<ListRows;++y) {
             const float r=ratios[int(lastTuning)][y];
             row[y]=std::fabs(k-1)<.004f?r:std::pow(r,k);
         }
@@ -169,7 +174,7 @@ struct Engine {
         smooth=1-std::exp(-1/(fs*.001f*s[Blur]));
         const float ms=x[Glide-Wave];
         slide=ms<1?1.f:1-std::exp(-Step/(fs*.001f*ms*.4f));
-        for(int y=0;y<Rows;++y)
+        for(int y=0;y<ListRows;++y)
             pan[y]=(y==0?0.f:(y%2?1.f:-1.f))*(.3f+.7f*y/23)*s[Width]*.01f;
         tune();
         if(int(x[0])!=shownWave) shape(int(x[0]));
@@ -212,7 +217,7 @@ struct Engine {
         pick->pitch=slide<1 && serial>1?lastPitch:float(e.note());
         lastPitch=float(e.note());
         pick->scan=std::max(0.0,song);
-        for(int y=0;y<Rows;++y) pick->p[y].phase=uint32_t(y)*2654435769u;
+        for(int y=0;y<ListRows;++y) pick->p[y].phase=uint32_t(y)*2654435769u;
         gap=0;
     }
     float lane(int l,float at) const {              // 0..1, straight lines between the drawn points
@@ -231,7 +236,7 @@ struct Engine {
         }
         const float drift=x[Drift-Wave]*.01f;
         const uint32_t slow=uint32_t(4294967296.0*Step/fs*.13f);
-        for(int y=0;y<Rows;++y) {
+        for(int y=0;y<ListRows;++y) {
             // Each row wanders by itself, all of them lean together a little, like a disc that is not quite true.
             const auto lfo=[&](uint32_t inc,uint32_t at){ return sine[uint32_t(clock*inc+at)>>23]; };
             wobble[y]=drift<=0?1.f:1+drift*(.011f*lfo(slow+slow/9*uint32_t(y%7),uint32_t(y)*2654435769u)+.005f*lfo(slow*5,0));
@@ -260,7 +265,7 @@ struct Engine {
             const float loud=lane(LaneLevel,at);
             v.airTo=x[Air-Wave]*.01f*lane(LaneAir,at);
             float power=0;
-            for(int y=0;y<Rows;++y) {
+            for(int y=0;y<ListRows;++y) {
                 Partial& p=v.p[y];
                 const float hz=root*row[y]*wobble[y];
                 const float norm=std::min(.48f,hz/fs);
@@ -294,7 +299,7 @@ struct Engine {
             const float dry=1-v.air, husk=v.air*(2-v.air)*hissGain;
             for(int i=0;i<8;++i) breath[i]=dry+husk*hiss[i];
             float mid=0,side=0;
-            for(int y=0;y<Rows;++y) {
+            for(int y=0;y<ListRows;++y) {
                 auto& p=v.p[y];
                 p.phase+=p.stride;
                 p.amp+=smooth*(p.target-p.amp);

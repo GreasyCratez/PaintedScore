@@ -110,6 +110,9 @@ def paint(page, ground):
         x = text(d, 312, G.PLAY_KEYS_Y[1] + G.KEY_H / 2, "TOUCH", 22, INK, "lm", 1.6) + 324
         d.line([x * S, (G.PLAY_KEYS_Y[1] + 24) * S, (x + 14) * S, (G.PLAY_KEYS_Y[1] + 24) * S], fill=SOFT, width=int(1.6 * S))
         text(d, x + 24, G.PLAY_KEYS_Y[1] + G.KEY_H / 2, "across: Start    up and down: Tone", 22, SOFT, "lm", 0.4, "medium")
+    if page == "PHOTO":
+        for words, x, y in G.PHOTO_HINT:
+            text(d, x, y, words, 24, INK, "lm", 0.4, "medium")
     for name, printed, cell in G.cells(page):
         p = G.parts(cell)
         scale(d, *p["knob"], name in G.BIPOLAR, G.CHOICES.get(name, 0))

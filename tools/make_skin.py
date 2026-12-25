@@ -17,7 +17,7 @@ here = Path(__file__).resolve().parent
 root = here.parent
 sys.path.insert(0, str(Path(os.getenv("MPC_SDK", root.parents[1])) / "tools"))
 from gen_ui import Obj, obj, entry, component_definition as comp, action, knob_filmstrip_data, overlay_component, \
-    knob_overlay_data, button_data, dump_json
+    knob_overlay_data, button_data, hit_button, HIT_IMAGE, dump_json
 from skin_art import track_edit_icon
 import panel_geom as G
 import gc_mark                                    # the Greasy.wtf mark is printed by panel_paint.py
@@ -200,6 +200,29 @@ def page(name):
         for param, names in (("Scan", G.SCAN), ("Follow", ("On Key", "On Song"))):
             for k, n in enumerate(names):
                 button(n, ID[param], k, len(names))
+    if name == "PHOTO":
+        cw, ch = G.PHOTO_CELL
+        plate(gx0, top, cw, ch, "ink")
+        picture("reading", strip, 65, ID["Cursor"], (gx0, gy0, gw, G.NEEDLE_H))
+        # each name is printed on its key; the tap target lies over both, or the text would swallow the touch
+        asset(HIT_IMAGE, lambda: Image.new("RGBA", (8, 8)))
+        for r, (x, y, w, h) in enumerate(G.PHOTO_ROWS):
+            key, n = "Photo Row %d" % (r + 1), "Row Name %d" % (r + 1)
+            unused.discard(key)
+            defs["row"] = comp([], [entry("value", "Label", label(WARM, 24), rect(0, 0, w - 32, h - 10), "No", "Show", "Always")], "00000000")
+            kids.append(entry(n, "row", obj(("version", 1), ("handleName", "Data")), rect(x + 18, y + 4, w - 32, h - 10), "No",
+                              "Show", "Always", remap=[("Data", handle(ID[n]))]))
+            kids.append(hit_button(key, 1, 1, rect(x, y, w, h), remap=[("Data", handle(ID[key]))]))
+        for n in sorted(unused, key=list(keyset).index):
+            button(n, ID[n])
+        x, y, w, h = G.PHOTO_PLACE
+        defs["place"] = comp([], [entry("value", "Label", label((38, 34, 32), 26), rect(0, 0, w, h), "No", "Show", "Always")], "00000000")
+        kids.append(entry("open folder", "place", obj(("version", 1), ("handleName", "Data")), rect(x, y, w, h), "No", "Show",
+                          "Always", remap=[("Data", handle(ID["Folder Name"]))]))
+        # the chosen picture's name, printed in the header
+        defs["name"] = comp([], [entry("value", "Label", label((38, 34, 32), 22, "right"), rect(0, 0, 300, 32), "No", "Show", "Always")], "00000000")
+        kids.append(entry("picture name", "name", obj(("version", 1), ("handleName", "Data")), rect(770, 17, 300, 32), "No", "Show",
+                          "Always", remap=[("Data", handle(ID["Picture Name"]))]))
     if name == "DRAW":
         cw, ch = G.DRAW_CELL
         plate(gx0, top, cw, ch, "ink", when("Zoom", 0, 3))
@@ -239,17 +262,12 @@ def page(name):
                 button(n, ID[param], k, len(names))
         for n in sorted(unused, key=list(keyset).index):
             button(n, ID[n])
-        # the chosen picture's name, printed in the header
-        defs["name"] = comp([], [entry("value", "Label", label((38, 34, 32), 22, "right"), rect(0, 0, 260, 32), "No", "Show", "Always")], "00000000")
-        kids.append(entry("picture name", "name", obj(("version", 1), ("handleName", "Data")), rect(828, 17, 260, 32), "No", "Show",
-                          "Always", remap=[("Data", handle(ID["Picture Name"]))]))
-        # where the pen is, and which picture of how many is chosen
+        # where the pen is
         x0, y0, x1, y1 = G.READOUT
         w, h = x1 - x0, (y1 - y0) // 2
         defs["note"] = comp([], [entry("value", "Label", label(WARM, 24, "horizontallyCentred"), rect(0, 0, w, h), "No", "Show", "Always")], "00000000")
-        for n, y in (("Spot", y0), ("Picture", y0 + h)):
-            kids.append(entry(n + " reading", "note", obj(("version", 1), ("handleName", "Data")), rect(x0, y, w, h), "No", "Show",
-                              "Always", remap=[("Data", handle(ID[n]))]))
+        kids.append(entry("Spot reading", "note", obj(("version", 1), ("handleName", "Data")), rect(x0, y0 + h // 2, w, h), "No", "Show",
+                          "Always", remap=[("Data", handle(ID["Spot"]))]))
     if name == "LANES":
         for k, n in enumerate(G.LANE):
             button(n, ID["Lane"], k, 5)

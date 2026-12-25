@@ -1,4 +1,4 @@
-"""panel_geom.py - where everything sits on Painted Score's four pages, in final screen pixels (1280 x 628).
+"""panel_geom.py - where everything sits on Painted Score's five pages, in final screen pixels (1280 x 628).
 
 The print painter (panel_paint.py), the Blender bake (render_plates.py) and the skin (make_skin.py) all read this file,
 so the art, the hardware and the touch areas cannot drift apart. The house synth panel (Strataz): pale stone between
@@ -27,11 +27,12 @@ ROW0, PITCH, CELL_H = 98, 129, 124
 WIN_H = 42
 
 # page -> (x of the first column, width, gap); captions and the parameters' screen names, with the printed name
-LAYOUT = {"PLAY": (782, 223, 8), "DRAW": (1030, 206, 8), "LANES": (1030, 206, 8), "SOUND": (44, 292, 8)}
+LAYOUT = {"PLAY": (782, 223, 8), "DRAW": (1030, 206, 8), "PHOTO": (1030, 206, 8), "LANES": (1030, 206, 8), "SOUND": (44, 292, 8)}
 COLUMNS = {
     "PLAY": [("SCAN", [("Volume", "VOLUME"), ("Beats", "BEATS"), ("Start", "START"), ("Length", "LENGTH")]),
              ("LIGHT", [("Tone", "TONE"), ("Blur", "BLUR"), ("Air", "AIR"), ("Space", "SPACE")])],
     "DRAW": [("WINDOW", [("Zoom", "ZOOM"), ("View X", "ACROSS"), ("View Y", "HEIGHT"), ("Brush", "BRUSH")])],
+    "PHOTO": [("PHOTOS", [("List", "LIST"), ("Tone", "TONE"), ("Beats", "BEATS"), ("Length", "LENGTH")])],
     "LANES": [("CURVES", [("Wave", "WAVE"), ("Bend", "BEND"), ("Air", "AIR"), ("Beats", "BEATS")])],
     "SOUND": [("PITCH", [("Tuning", "TUNING"), ("Octave", "OCTAVE"), ("Stretch", "STRETCH"), ("Glide", "GLIDE")]),
               ("VOICE", [("Attack", "ATTACK"), ("Release", "RELEASE"), ("Touch", "TOUCH"), ("Volume", "VOLUME")]),
@@ -42,6 +43,7 @@ PAGES = list(COLUMNS)
 SUBTITLE = {
     "PLAY": "hold a note and the light reads your drawing",
     "DRAW": "time runs left to right, pitch rises",
+    "PHOTO": "tap a folder or a picture",
     "LANES": "curves that every note follows along the plate",
     "SOUND": "pitch, voice, ink and space",
 }
@@ -59,6 +61,11 @@ DRAW_CELL = (15, 14)
 DRAW_GLASS = (54, 182, 54 + 960, 182 + NEEDLE_H + 336)
 LANE_CAPTION = 26                           # one line of print inside the glass
 LANE_GLASS = (54, 131, 54 + 960, 131 + NEEDLE_H + LANE_CAPTION + 360)
+PHOTO_GLASS = (430, 158, 430 + 576, 158 + NEEDLE_H + 336)      # the whole plate, 9 x 14 a cell
+PHOTO_CELL = (9, 14)
+PHOTO_ROWS = tuple((48, 66 + 58 * r, 364, 52) for r in range(8))  # one picture name each
+PHOTO_HINT = (("Open folder", 430, 86),)
+PHOTO_PLACE = (430, 100, 576, 36)           # where the open folder's name is printed
 MAP = (48, 68, 48 + 256, 68 + 96)           # 64 x 24 cells of 4 x 4: the whole plate, tap to move the window
 KEYS_X, KEYS_X1 = 322, 1022                 # DRAW's two rows of nine edit keys
 KEYS_Y = (66, 118)
@@ -95,15 +102,25 @@ def keys(page):
             k[w] = (b, w, "pale", None)
         for w, c, b in zip(("Left", "Up", "Down", "Right", "Undo", "Redo"), "<^v>  ", top[3:]):
             k[w] = (b, c if c != " " else w, "dark", None)
-        for w, b in zip(("Mirror", "Flip", "Invert", "Glow", "Copy", "Paste", "Seed", "Next Photo", "Load"),
-                        row(KEYS_X, KEYS_X1, 9, KEYS_Y[1], KEY_H)):
-            k[w] = (b, "Photo" if w == "Next Photo" else w, "dark", None)
+        for w, b in zip(("Mirror", "Flip", "Invert", "Glow", "Copy", "Paste", "Seed"),
+                        row(KEYS_X, KEYS_X1, 7, KEYS_Y[1], KEY_H)):
+            k[w] = (b, w, "dark", None)
         x0 = DRAW_GLASS[0] - BEZEL
         for w, b in zip(TOOL, row(x0, x0 + 390, 5, TOOLS_Y, 62)):
             k[w] = (b, w, "pale", None)
         for i, (w, b) in enumerate(zip(INK, row(x0 + 402, x0 + 790, 4, TOOLS_Y, 62))):
             k[w] = (b, w, "pale", i)
         k["Clear"] = ((x0 + 802, TOOLS_Y, 72, 62), "Clear", "dark", None)
+    if page == "PHOTO":
+        for r, b in enumerate(PHOTO_ROWS):
+            k["Photo Row %d" % (r + 1)] = (b, " ", "dark", None)
+        x0 = PHOTO_GLASS[0] - BEZEL
+        # under the list: leave the folder, and the list's own up and down
+        lx, lw = PHOTO_ROWS[0][0], PHOTO_ROWS[0][2]
+        for w, t, b in zip(("Folder Up", "List Back", "List More", "Drives", "Refresh", "Undo", "Redo"),
+                           ("Back", "^", "v", "Drives", "Refresh", "Undo", "Redo"),
+                           row(lx, lx + lw, 3, TOOLS_Y, 62) + row(x0, PHOTO_GLASS[2] + BEZEL, 4, TOOLS_Y, 62)):
+            k[w] = (b, t, "dark", None)
     if page == "LANES":
         x0, x1 = LANE_GLASS[0] - BEZEL, LANE_GLASS[2] + BEZEL
         for w, b in zip(LANE, row(x0, x1, 5, 66, KEY_H)):
@@ -143,4 +160,4 @@ def cells(page):
 
 
 def glass(page):
-    return {"PLAY": PLAY_GLASS, "DRAW": DRAW_GLASS, "LANES": LANE_GLASS}.get(page)
+    return {"PLAY": PLAY_GLASS, "DRAW": DRAW_GLASS, "PHOTO": PHOTO_GLASS, "LANES": LANE_GLASS}.get(page)

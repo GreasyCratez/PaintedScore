@@ -42,7 +42,12 @@ for f in out.glob("*.png"):
 tiles = [round(P[ID["Tile 1"] + i]["default"] * 255) for i in range(384)]
 at = lambda x, y: (tiles[x * 6 + y // 4] >> (2 * (y % 4))) & 3
 put("Cursor", 20 / 64); put("Spot", .5, "18 : +7 st")
-shoot("", ["PLAY", "DRAW", "SOUND", "LANES"])
+for r, n in enumerate(("Beach >", "Family and friends >", "cat.jpg", "* mountains.png", "my drawing.bmp")):
+    P[ID["Row Name %d" % (r + 1)]]["display"] = n
+for r in range(5, 8):
+    P[ID["Row Name %d" % (r + 1)]]["display"] = ""
+put("List", 0, "1/1"); put("Folder Name", 0, "USB STICK/Holiday 2026"); put("Picture Name", 0, "mountains.png")
+shoot("", ["PLAY", "DRAW", "PHOTO", "SOUND", "LANES"])
 for z, each, vx, vy in ((1, 3, 12, 4), (2, 2, 14, 5)):
     n, rows = 64 >> z, (12, 8)[z - 1]
     x0, y0 = round(vx / 48 * (64 - n)), round(vy / 16 * (24 - rows))

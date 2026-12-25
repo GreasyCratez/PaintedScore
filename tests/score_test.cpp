@@ -67,6 +67,42 @@ int main() {
     CHECK(clean->internalLoadState(chunk.data(),chunk.size()));
     clean->reset(); clean->process(c);
     for(int i=0;i<Plate::N;++i) CHECK(clean->getInt(Tile+i)==saved.bits[i]);
+    {   // The PHOTO page walks through any folder: drives, folders inside folders, and back again.
+        auto calm=[&]{ settle(); for(int i=0;i<200;++i) tick(); };         // past the double-tap guard
+        auto row=[&](int r){ std::string s; p.formatValue(RowName+r,0,s); return s; };
+        auto place=[&]{ std::string s; p.formatValue(FolderName,0,s); return s; };
+        auto open=[&](const std::string& name) {
+            while(p.getInt(Shelf)) press(ShelfPrev);
+            for(int page=0;page<40;++page) {
+                for(int r=0;r<ListRows;++r) if(row(r)==name) { press(RowKey+r); calm(); return; }
+                press(ShelfNext);
+            }
+            std::fprintf(stderr,"no row %s in %s\n",name.c_str(),place().c_str()); for(int r=0;r<ListRows;++r) std::fprintf(stderr,"  %s\n",row(r).c_str()); CHECK(false);
+        };
+        press(Drives); calm(); press(Clear); CHECK(place()=="All drives");
+        open("Documents >"); CHECK(place()=="Documents" && row(0)=="Empty >" && row(1)=="Many >" && row(2)=="Trips >" && row(3).empty());
+        press(RowKey+7); calm(); CHECK(place()=="Documents");               // an empty row does nothing
+        open("Empty >"); CHECK(row(0)=="No pictures here"); press(RowKey); calm(); press(FolderUp); calm();
+        open("Trips >"); CHECK(row(0)=="Deep >" && row(1).empty());         // other files are not listed
+        open("Deep >"); open("Deeper >"); CHECK(place()=="Documents/Trips/Deep/Deeper");
+        CHECK(plate().bits==Plate{}.bits);
+        open("found.png"); CHECK(plate().bits==saved.bits && row(0)=="* found.png");
+        press(FolderUp); calm(); CHECK(place()=="Documents/Trips/Deep");
+        press(FolderUp); calm(); press(FolderUp); calm(); CHECK(place()=="Documents");
+        open("Many >"); CHECK(p.getInt(Shelf)==0);
+        open("f20 >"); CHECK(p.getInt(Shelf)==0 && row(0)=="last.png");
+        press(FolderUp); calm(); CHECK(p.getInt(Shelf)==2 && row(4)=="f20 >"); // the folder just left is on the screen
+        press(ShelfNext); press(ShelfNext); press(ShelfNext); CHECK(p.getInt(Shelf)==3);
+        for(int i=0;i<6;++i) press(ShelfPrev);
+        CHECK(p.getInt(Shelf)==0);
+        press(FolderUp); calm(); press(RowKey+1); settle(); press(RowKey); calm(); // a double tap opens one folder only
+        CHECK(place()=="Documents/Many");
+        press(FolderUp); calm(); press(FolderUp); calm(); CHECK(place()=="All drives");
+        press(FolderUp); calm(); CHECK(place()=="All drives");              // nothing above the drives
+        press(Clear); open("Score Studio >"); open("2.jpg"); CHECK(plate().at(0,23)==3);
+        press(Clear); open("4.png"); CHECK(plate().bits==Plate{}.bits);     // a broken file changes nothing
+        press(Refresh); calm(); CHECK(place()=="Score Studio" && row(3)=="* 4.png");
+    }
     std::puts("PASS drawings, edits, programs, JPG PNG BMP, invalid/oversize/missing files, file-free recovery");
     // ---- drawing tools, zoom window, history, lanes -------------------------------------------------------------
     auto rest=[&](){ for(int i=0;i<500;++i) tick(); };

@@ -14,12 +14,12 @@ class PaintedScore : public mpc::Plugin {
         mpc::PluginInfo i;
         i.name="Painted Score"; i.vendor="GreasyCratez";
         i.uniqueId=MPC_FOURCC('G','e','M','a'); // GeMa
-        i.isInstrument=true; i.numInputs=0; i.numOutputs=2; i.version = 3010;
+        i.isInstrument=true; i.numInputs=0; i.numOutputs=2; i.version = 5000;
         return i;
     }
     // Everything a finger can change, so one Undo covers the plate and the lanes.
     struct Sheet { Plate plate; Curves lanes=neutral(); };
-    static constexpr int Depth=24, Keys=(Clear-Undo+1)+(NextPhoto-Redo+1)+(Smooth-Flat+1);
+    static constexpr int Depth=24, Keys=(Clear-Undo+1)+(NextPhoto-Redo+1)+(Smooth-Flat+1)+ListRows+5;
     Engine synth;
     Photos photos;
     Plate clip;
@@ -31,13 +31,14 @@ class PaintedScore : public mpc::Plugin {
     std::atomic<unsigned> pen{0};
     struct Stroke { int axis=0, wait=0, idle=0, x0=0, y0=0, x=0, y=0; float px=0, py=0; } ink, bar;
     int seenZoom=0, seenX=0, seenY=0, touchedX=-1, touchedY=0;
-    int refresh=0, quiet=0;
+    int refresh=0, quiet=0, seenShelf=0, opened=0;
     // What the screen still has to be told, oldest request first within each group.
     struct Queue { bool dirty[Plate::N]{}; int n=0, at=0; } tiles, points, view;
     uint32_t rng=0x9E3779B9u;
     static int keyParam(int k) {
         const int a=Clear-Undo+1, b=a+NextPhoto-Redo+1;
-        return k<a?Undo+k:k<b?Redo+k-a:Flat+k-b;
+        const int c=b+Smooth-Flat+1;
+        return k<a?Undo+k:k<b?Redo+k-a:k<c?Flat+k-b:k<c+ListRows?RowKey+k-c:ShelfPrev+k-c-ListRows;
     }
 public:
     PaintedScore():mpc::Plugin(identity()) {
@@ -114,6 +115,17 @@ public:
         // 0.3.1: which picture of the list is chosen, and its name. Appended last so older projects keep their meaning.
         local(intParam("pick","Picture",0,MaxPictures-1,0));
         local(boolParam("pick_name","Picture Name",false));
+        // 0.4.0: the PHOTO page's list.
+        local(intParam("shelf","List",0,(MaxPictures-1)/ListRows,0));
+        for(int r=1;r<=ListRows;++r) local(boolParam(("row_"+std::to_string(r)).c_str(),("Photo Row "+std::to_string(r)).c_str(),false));
+        for(int r=1;r<=ListRows;++r) local(boolParam(("row_name_"+std::to_string(r)).c_str(),("Row Name "+std::to_string(r)).c_str(),false));
+        local(boolParam("shelf_prev","List Back",false));
+        local(boolParam("shelf_next","List More",false));
+        local(boolParam("shelf_refresh","Refresh",false));
+        // 0.5.0: folders. Back leaves the open one, Drives goes to the top.
+        local(boolParam("folder_up","Folder Up",false));
+        local(boolParam("folder_drives","Drives",false));
+        local(boolParam("folder_name","Folder Name",false));
         programs();
         // Use the SDK resolver without a static string surviving DLL teardown.
         photos.start(mpc::detail::computePluginFolder());
@@ -122,6 +134,14 @@ public:
     bool formatValue(int i,float v,std::string& out) override {
         if(i==Pick) { out=photos.count(); return true; }
         if(i==PickName) { out=photos.title(); return true; }
+        if(i==FolderName) { out=photos.place(); return true; }
+        if(i==Shelf) { out=std::to_string(std::min(int(v),lastShelf())+1)+"/"+std::to_string(lastShelf()+1); return true; }
+        if(i>=RowName && i<RowName+ListRows) {
+            const int at=shelf()*ListRows+i-RowName;
+            out=photos.name(at);
+            if(i==RowName && !photos.total()) out="No pictures here";
+            return true;
+        }
         if(i==ViewX || i==ViewY) {          // the first column or row in the window
             const int z=getInt(Zoom), most=i==ViewX?64-cols(z):24-rows(z);
             out=std::to_string(1+int(std::lround(v/(i==ViewX?48:16)*most))); return true;
@@ -155,7 +175,7 @@ public:
             pen.store(0); ink=bar=Stroke{}; ink.idle=bar.idle=int(synth.fs);
             for(Queue* q:{&tiles,&points,&view}) *q=Queue{};
             refresh=pastN=futureN=0; touchedX=-1; quiet=int(2*synth.fs);
-            seenZoom=getInt(Zoom); seenX=getInt(ViewX); seenY=getInt(ViewY);
+            seenZoom=getInt(Zoom); seenX=getInt(ViewX); seenY=getInt(ViewY); seenShelf=getInt(Shelf);
             photos.round.fetch_add(1);             // a picture asked for before the reload must not land on it
             look();
         }
@@ -241,6 +261,15 @@ private:
             if(getInt(ViewTile+i)!=v) { set(ViewTile+i,float(v)); mark(view,i); }
         }
     }
+    // ---- the list of pictures -----------------------------------------------------------------------------------
+    int lastShelf() const { return std::max(0,(photos.total()-1)/ListRows); }
+    int shelf() const { return std::min(getInt(Shelf),lastShelf()); }
+    // A flip makes the screen read a row's name again.
+    void relist() {
+        for(int r=0;r<ListRows;++r) { set(RowName+r,getBool(RowName+r)?0.f:1.f); notifyHostParameterChanged(RowName+r); }
+        set(FolderName,getBool(FolderName)?0.f:1.f); notifyHostParameterChanged(FolderName);
+        notifyHostParameterChanged(Shelf);
+    }
     void tell(int i,float v) { if(get(i)!=v) { set(i,v); notifyHostParameterChanged(i); } }
     // A zoom step opens round the place last drawn.
     void window() {
@@ -262,6 +291,18 @@ private:
     uint32_t dice() { rng^=rng<<13; rng^=rng>>17; rng^=rng<<5; return rng; }
     bool command(int p) {
         auto& a=now.plate;
+        if(p>=RowKey && p<RowKey+ListRows) {
+            const int at=shelf()*ListRows+p-RowKey;
+            // The second tap of a double tap must not land on a row of the folder the first one opened.
+            if(at<photos.total() && !photos.busy() && !opened) photos.ask(PhotoRow,at);
+            return false;
+        }
+        if(p==ShelfPrev || p==ShelfNext) {
+            tell(Shelf,float(std::clamp(shelf()+(p==ShelfNext?1:-1),0,lastShelf())));
+            return false;
+        }
+        if(p==FolderUp || p==Drives) { photos.ask(p==Drives?PhotoDrives:PhotoUp,getInt(Pick)); return false; }
+        if(p==Refresh) { photos.ask(PhotoList,getInt(Pick)); return false; }
         if(p==NextPhoto || p==Import) { photos.ask(p==Import?PhotoLoad:PhotoNext,getInt(Pick)); return false; }
         if(p==Undo) {
             if(!pastN) return false;
@@ -372,6 +413,7 @@ private:
         bool changed=false;
         const int most=int(synth.fs);
         ink.idle=std::min(ink.idle+n,most); bar.idle=std::min(bar.idle+n,most);
+        opened=std::max(0,opened-n);
         window();
         for(int k=0;k<Keys;++k) {
             const int p=keyParam(k);
@@ -381,11 +423,17 @@ private:
             ink.idle=bar.idle=most;
             changed|=command(p);
         }
+        if(getInt(Shelf)!=seenShelf) { seenShelf=getInt(Shelf); relist(); }
         if(photos.ready.load()) {              // the worker's answer: the name to show, and the picture if asked for
             // Loading alone must not alter the saved state; a tap flips Picture Name so the screen reads it again.
             const bool current=photos.answers==photos.round.load();
             if(photos.asked && current) { tell(Pick,float(photos.pick)); set(PickName,getBool(PickName)?0.f:1.f); }
+            if(photos.asked && current) {
+                if(photos.show>=0) { tell(Shelf,float(photos.show/ListRows)); seenShelf=getInt(Shelf); opened=int(synth.fs*.35f); }
+                relist();
+            }
             notifyHostParameterChanged(PickName);
+            notifyHostParameterChanged(FolderName);
             notifyHostParameterChanged(Pick);
             if(photos.loaded && current) { remember(); now.plate=photos.plate; ink.idle=bar.idle=most; changed=true; }
             photos.ready.store(false);
