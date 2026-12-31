@@ -4,6 +4,7 @@
 // No stat(): its arm32 ABI broke an earlier plugin.
 #pragma once
 #include "Plate.h"
+#include "gc_banks.h"
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -32,6 +33,10 @@ public:
     unsigned answers=0;                  // the round of taps this answers: a reload starts a new one
     std::atomic<unsigned> round{0};
     bool loaded=false, asked=false;       // asked: a key was tapped (not the first look on loading)
+    bool banked=false;                    // the Bank knob painted it
+    // The Bank knob. Audio -> worker: where the hand has it. Worker -> audio: where to move it (-1: nowhere).
+    std::atomic<int> knob{0}, setKnob{-1};
+    std::atomic<bool> renamed{false};     // the files changed: the knob's text must be read again
     int show=-1;                         // a folder was opened or left: the row to bring into view
     Plate plate;
 
@@ -49,6 +54,10 @@ public:
     // Audio thread: no lock, the worker looks again within 30 ms.
     void ask(int what,int current) { current_.store(current); askedIn_.store(round.load()); busy_.store(true); want_.fetch_or(what); }
     bool busy() const { return busy_.load() || ready.load(); }
+    // UI thread: the knob's text, the file it shows (for the project), and that file coming back with a project.
+    std::string bankText(int place) const { return shelf_.text(place); }
+    std::string bankFile() { std::lock_guard<std::mutex> l(lock_); return bankFile_; }
+    void restoreBank(const std::string& file) { std::lock_guard<std::mutex> l(lock_); bankFile_=file; restored_.store(true); }
     // UI thread.
     std::string title() { std::lock_guard<std::mutex> l(lock_); return title_; }
     std::string count() { std::lock_guard<std::mutex> l(lock_); return count_; }
@@ -62,11 +71,16 @@ public:
 
 private:
     struct Entry { std::string name, path; bool folder; };
+    std::string bad_;                    // worker only: a knob's file that could not be read
     std::string folder_, dir_, chosen_;  // the plugin's folder, the open one ("" = the drives), the picture last chosen
     std::vector<Entry> files_;           // worker only
     std::string title_, count_="-", place_="Reading the drives";
     std::vector<std::string> names_;
     std::atomic<int> total_{0};
+    gcbanks::Shelf shelf_{picture};
+    gcbanks::Knob bankKnob_;
+    std::string bankFile_;               // under lock_: the Banks file the knob shows ("" = none)
+    std::atomic<bool> restored_{false};
     std::thread worker_;
     std::mutex lock_;
     std::condition_variable wake_;
@@ -138,6 +152,7 @@ private:
                 for(const auto& n:names) add(n,root+"/"+n);
             }
 #endif
+        add("Banks",folder_+"/Content/Banks");
         std::vector<Entry> inside;
         if(read(content(),inside) && std::any_of(inside.begin(),inside.end(),[](const Entry& e){ return !e.folder; }))
             out.push_back({"Score Studio",content(),true});
@@ -174,7 +189,7 @@ private:
                 if(d.path.size()>longest && (dir_==d.path || dir_.compare(0,d.path.size()+1,d.path+"/")==0)) { longest=d.path.size(); place=d.name+dir_.substr(longest); }
             if(place.size()>31) place=".."+place.substr(place.size()-29);   // a parameter's text holds 32
         }
-        const std::string title=chosen_.empty()?std::string():fit(leaf(chosen_),24)+note;
+        const std::string title=!bad_.empty()?fit(leaf(bad_),18)+" (cannot read)":chosen_.empty()?std::string():fit(leaf(chosen_),24)+note;
         std::lock_guard<std::mutex> l(lock_);
         title_=title; place_=place;
         count_=files_.empty()?"0":std::to_string(at+1)+"/"+std::to_string(files_.size());
@@ -185,19 +200,51 @@ private:
         chosen_=files_[size_t(at)].path;
         loaded=plate.read(chosen_);
         note=loaded?"":" (cannot read)";
+        if(loaded) follow(chosen_);
+    }
+    // The knob shows the file just painted, or None when it is not in the Banks folder.
+    void follow(const std::string& file) {
+        const int place=shelf_.find(file);
+        { std::lock_guard<std::mutex> l(lock_); bankFile_=place?file:std::string(); }
+        bankKnob_.set(place); setKnob.store(place);
+    }
+    // A project brings the knob back to its file; a hand on the knob paints one, as tapping a picture does.
+    void banks() {
+        if(restored_.exchange(false)) {
+            if(shelf_.look(folder_)) renamed.store(true);
+            std::string file; { std::lock_guard<std::mutex> l(lock_); file=bankFile_; }
+            follow(shelf_.path(shelf_.find(file)));
+            return;
+        }
+        if(setKnob.load()>=0) return;          // the audio thread has not moved it yet
+        const int n=bankKnob_.turned(knob.load(),false);
+        if(n==0 && shelf_.look(folder_)) renamed.store(true);      // back at None: look for new files
+        const std::string file=n>0?shelf_.path(n):std::string();
+        if(file.empty()) return;
+        answers=round.load(); asked=false; banked=true; show=-1;
+        loaded=plate.read(file);
+        if(loaded) { chosen_=file; std::lock_guard<std::mutex> l(lock_); bankFile_=file; }
+        else bad_=file;
+        const int at=std::clamp(std::max(find(chosen_),0),0,std::max(0,int(files_.size())-1));
+        say(at,""); bad_.clear();
+        pick=current_.load();
+        ready.store(true);
     }
     void work() {
+        shelf_.look(folder_); renamed.store(true);
         for(;;) {
             {
                 std::unique_lock<std::mutex> l(lock_);
                 wake_.wait_for(l,std::chrono::milliseconds(30),[this]{ return quit_; });
                 if(quit_) return;
             }
-            if(ready.load() || !want_.load()) continue;           // the last answer has not been taken yet
+            if(ready.load()) continue;                            // the last answer has not been taken yet
+            banks();
+            if(ready.load() || !want_.load()) continue;
             const int what=want_.exchange(0);
             answers=askedIn_.load();
             asked=what!=PhotoScan;
-            loaded=false; show=-1;
+            loaded=false; show=-1; banked=false;
             const char* note="";
             int at=std::max(0,current_.load());
             if(what&(PhotoUp|PhotoDrives)) {

@@ -29,6 +29,8 @@ constexpr int ListRows=8, Shelf=Count+2, RowKey=Shelf+1, RowName=RowKey+ListRows
 constexpr int ShelfPrev=RowName+ListRows, ShelfNext=ShelfPrev+1, Refresh=ShelfNext+1;
 // 0.5.0: walking through the folders of every drive
 constexpr int FolderUp=Refresh+1, Drives=FolderUp+1, FolderName=Drives+1, AllParams=FolderName+1;
+// 0.5.1: a file of the Banks folder on a knob. Outside AllParams, so a program pick leaves it alone.
+constexpr int Bank=AllParams;
 using Curves=std::array<std::array<uint8_t,LaneN>,Lanes>;
 inline Curves neutral() {
     Curves c{};

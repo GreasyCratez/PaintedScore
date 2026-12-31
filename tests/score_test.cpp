@@ -3,6 +3,8 @@
 #include <cstdlib>
 #define CHECK(x) do { if(!(x)) { std::fprintf(stderr,"FAILED line %d %s\n",__LINE__,#x); std::exit(1); } } while(false)
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 
 int main() {
@@ -225,6 +227,44 @@ int main() {
         for(int k=0;k<480000;++k) { eng->sample(a,l[0],r[0]); CHECK(std::isfinite(l[0]) && std::fabs(l[0])<1);
             if(k>48000 && k<72000) early+=l[0]*l[0]; if(k>456000) late+=l[0]*l[0]; }
         CHECK(early>1e-6 && late<early*1e-6);
+    }
+    {   // The Banks folder in the plugin's own folder, on the Bank knob: no touch screen needed.
+        namespace fs=std::filesystem;
+        const fs::path plug="build/banktest", banks=plug/"Content/Banks";
+        fs::remove_all(plug); fs::create_directories(banks/"More"); fs::create_directories(plug/"Banks");
+        const fs::path pic="build/fixtures/Content/1.png";
+        fs::copy_file(pic,banks/"Alpha.png"); std::ofstream(banks/"Bad.png")<<"broken"; std::ofstream(banks/"notes.txt")<<"no";
+        fs::copy_file(pic,banks/"More/Beta.png"); fs::copy_file(pic,plug/"Banks/Own.png");
+#ifdef _WIN32
+        _putenv_s("MPC_PLUGIN_FOLDER","build/banktest");
+#else
+        setenv("MPC_PLUGIN_FOLDER","build/banktest",1);
+#endif
+        std::unique_ptr<PaintedScore> q;
+        auto run=[&]{ for(int i=0;i<100;++i) { c.numFrames=128; q->process(c); std::this_thread::sleep_for(std::chrono::milliseconds(5)); } };
+        auto text=[&](int i){ std::string s; q->formatValue(i,q->get(i),s); return s; };
+        auto ink=[&]{ Plate a; for(int i=0;i<Plate::N;++i) a.bits[i]=uint8_t(q->getInt(Tile+i)); return a; };
+        auto turn=[&](int n){ q->set(Bank,float(n)); run(); };
+        auto wipe=[&]{ q->set(Clear,q->getBool(Clear)?0:1); run(); };
+        auto fresh=[&]{ q=std::make_unique<PaintedScore>(); q->prepare(48000,512); run(); };
+        fresh();
+        CHECK(text(Bank)=="None");
+        wipe(); turn(1); CHECK(text(Bank)=="Alpha" && text(PickName)=="Alpha.png" && ink().bits==saved.bits);
+        wipe(); turn(3); CHECK(text(Bank)=="Beta" && ink().bits==saved.bits);        // a folder inside
+        wipe(); turn(4); CHECK(text(Bank)=="Own" && ink().bits==saved.bits);         // <plugin>/Banks
+        wipe(); turn(2); CHECK(ink().bits==Plate{}.bits && text(PickName)=="Bad.png (cannot read)");
+        turn(70); CHECK(text(Bank)=="--" && ink().bits==Plate{}.bits);
+        turn(4); q->setProgram(3); q->reset(); run(); CHECK(q->getInt(Bank)==4 && ink().bits==factory(3).bits);
+        turn(0); turn(4);
+        const auto kept=q->internalSaveState();
+        fs::remove(banks/"Bad.png");                                                 // the files after it move down one
+        fresh(); CHECK(q->internalLoadState(kept.data(),kept.size())); q->reset(); run();
+        CHECK(text(Bank)=="Own" && q->getInt(Bank)==3 && ink().bits==saved.bits);
+        // A picture from elsewhere puts the knob at None.
+        auto tap=[&](int k){ q->set(k,q->getBool(k)?0:1); run(); };
+        wipe(); fs::copy_file(pic,plug/"Content/Other.png"); tap(Import); CHECK(text(PickName)=="Other.png" && ink().bits==saved.bits && q->getInt(Bank)==0);
+        fs::remove_all(plug);
+        std::puts("PASS Banks folder on the Bank knob");
     }
     std::puts("PASS waveforms, stretch, air, song position, random scan, room decay");
 }

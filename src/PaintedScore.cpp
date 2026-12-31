@@ -14,7 +14,7 @@ class PaintedScore : public mpc::Plugin {
         mpc::PluginInfo i;
         i.name="Painted Score"; i.vendor="GreasyCratez";
         i.uniqueId=MPC_FOURCC('G','e','M','a'); // GeMa
-        i.isInstrument=true; i.numInputs=0; i.numOutputs=2; i.version = 5000;
+        i.isInstrument=true; i.numInputs=0; i.numOutputs=2; i.version = 5010;
         return i;
     }
     // Everything a finger can change, so one Undo covers the plate and the lanes.
@@ -126,6 +126,8 @@ public:
         local(boolParam("folder_up","Folder Up",false));
         local(boolParam("folder_drives","Drives",false));
         local(boolParam("folder_name","Folder Name",false));
+        // 0.5.1: a picture of the Banks folder on a knob, for hosts without a touch screen (0 = none). Automatable, last.
+        addParam(intParam("bank","Bank",0,gcbanks::kMost,0));
         programs();
         // Use the SDK resolver without a static string surviving DLL teardown.
         photos.start(mpc::detail::computePluginFolder());
@@ -135,6 +137,7 @@ public:
         if(i==Pick) { out=photos.count(); return true; }
         if(i==PickName) { out=photos.title(); return true; }
         if(i==FolderName) { out=photos.place(); return true; }
+        if(i==Bank) { out=photos.bankText(int(std::floor(v+.5f))); return true; }
         if(i==Shelf) { out=std::to_string(std::min(int(v),lastShelf())+1)+"/"+std::to_string(lastShelf()+1); return true; }
         if(i>=RowName && i<RowName+ListRows) {
             const int at=shelf()*ListRows+i-RowName;
@@ -153,7 +156,7 @@ public:
             char b[40]; std::snprintf(b,sizeof b,"%d : +%.*f st",k/24+1,std::fabs(st-std::lround(st))<.05f?0:1,double(st));
             out=b; return true;
         }
-        if((i>=PenX && i<Wave) || i>=ViewHead) {
+        if((i>=PenX && i<Wave) || (i>=ViewHead && i<Bank)) {
             if(i==Lane) return false;
             out.clear(); return true;
         }
@@ -180,6 +183,9 @@ public:
             look();
         }
         if(c.numOutputs<2) return;
+        if(const int m=photos.setKnob.load(); m>=0) { tell(Bank,float(m)); photos.knob.store(m); photos.setKnob.store(-1); }
+        else photos.knob.store(getInt(Bank));
+        if(photos.renamed.exchange(false)) notifyHostParameterChanged(Bank);
         edit(c.numFrames);
         for(int i=0;i<Ink;++i) synth.s[i]=get(i);
         for(int i=Wave;i<=LaneBend;++i) synth.x[i-Wave]=get(i);
@@ -193,6 +199,9 @@ public:
         }
         report(c.numFrames);
     }
+    // The project keeps the knob's file by its path: the number is only where that file is today.
+    void saveExtraState(std::vector<uint8_t>& out) override { const auto f=photos.bankFile(); out.assign(f.begin(),f.end()); }
+    void loadExtraState(const uint8_t* data,size_t size) override { photos.restoreBank(std::string(data,data+size)); }
 private:
     void programs() {
         struct Sound { const char* name; int plate; float s[Ink]; float x[LaneBend-Wave+1]; int lanes; };
@@ -432,6 +441,7 @@ private:
                 if(photos.show>=0) { tell(Shelf,float(photos.show/ListRows)); seenShelf=getInt(Shelf); opened=int(synth.fs*.35f); }
                 relist();
             }
+            if(photos.banked && current) { set(PickName,getBool(PickName)?0.f:1.f); relist(); }
             notifyHostParameterChanged(PickName);
             notifyHostParameterChanged(FolderName);
             notifyHostParameterChanged(Pick);

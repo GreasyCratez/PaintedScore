@@ -315,6 +315,8 @@ def page(name):
     assets[file] = bg.convert("RGB")
     tabs.append(obj(("version", 1), ("tabName", name), ("fnKeyIndex", num), ("fnKeySubIndex", 0),
                     ("componentDefinition", comp([], kids, "ffbdb5a6", bg_image=file)), ("qlinkBoundsData", boxes)))
+    if name == "PHOTO":   # Bank heads the Q-Links (all a host without a touch screen has); Length moves to column 2
+        groups = [["Bank"] + groups[0][:3], groups[0][3:]]
     links.append(obj(("Tab", num + 1), ("SubTab", 1), ("Bank Direction", "Column"), ("Q-Links", qmap(groups))))
 
 
